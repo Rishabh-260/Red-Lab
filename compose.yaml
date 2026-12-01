@@ -1,0 +1,76 @@
+services:
+  api:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://redlab:redlab@postgres:5432/redlab
+      REDIS_URL: redis://redis:6379/0
+      TARGET_BASE_URL: http://juice-shop:3000
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      juice-shop:
+        condition: service_healthy
+    networks:
+      - lab
+      - provider
+    restart: unless-stopped
+
+  juice-shop:
+    image: ${JUICE_SHOP_IMAGE:-bkimminich/juice-shop:latest}
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/', r => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks:
+      - lab
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: redlab
+      POSTGRES_USER: redlab
+      POSTGRES_PASSWORD: redlab
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U redlab -d redlab"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - lab
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - lab
+    restart: unless-stopped
+
+networks:
+  lab:
+    internal: true
+  provider: {}
+
+volumes:
+  postgres_data:
+  redis_data:
